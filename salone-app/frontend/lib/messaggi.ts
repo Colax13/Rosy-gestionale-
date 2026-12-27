@@ -152,10 +152,10 @@ export function componi(tipo: TipoMessaggio, d: DatiMessaggio): Messaggio {
 
   const corpi: Record<TipoMessaggio, string[]> = {
     ricevuta: [
-      `grazie per aver prenotato da ${d.nomeSalone}! Abbiamo ricevuto la tua richiesta:`,
+      `grazie per aver scelto ${d.nomeSalone}! Abbiamo ricevuto la tua richiesta:`,
       appuntamento,
       '',
-      'Ti scriveremo appena sarà confermata.'
+      'Attenzione: non è ancora un appuntamento. Il salone controlla l\'agenda e ti conferma con un messaggio: finché non ricevi la conferma, l\'appuntamento non è fissato.'
     ],
     conferma: [
       `il tuo appuntamento da ${d.nomeSalone} è confermato:`,
@@ -211,7 +211,11 @@ export function componi(tipo: TipoMessaggio, d: DatiMessaggio): Messaggio {
     const chi = conChi ? con : '';
     switch (tipo) {
       case 'ricevuta':
-        return `${salone}: grazie${nome ? ` ${nome}` : ''}! Abbiamo ricevuto la tua richiesta per ${quandoSms}${chi}. Ti scriveremo appena sarà confermata.`;
+        // Deve essere chiaro che NON è un appuntamento: qualcuna, leggendo
+        // "ricevuta", si presentava in salone senza la conferma.
+        return conTel
+          ? `${salone}: ${ciaoSms}richiesta ricevuta per ${quandoSms}${chi}. NON è ancora confermata: ti scriviamo noi appena la confermiamo.`
+          : `${salone}: richiesta per ${quandoSms}${chi} ricevuta, NON ancora confermata: attendi il nostro SMS.`;
       case 'conferma':
         return `${salone}: ${ciaoSms}il tuo appuntamento è confermato per ${quandoSms}${chi}. Ti aspettiamo!${conTel && telSms ? ` Per info ${telSms}` : ''}`;
       case 'rifiuto':

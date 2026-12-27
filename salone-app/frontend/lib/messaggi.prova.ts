@@ -67,6 +67,13 @@ check("l'HTML non si fa scrivere da fuori", false, cattivo.html.includes('<scrip
 // --- quanto costa un SMS ----------------------------------------------------
 check('data corta per l\'SMS', 'gio 1/10 alle 15:30', quandoCorto(giovedi));
 
+// --- la ricevuta dice chiaro che NON è ancora un appuntamento ---
+for (const nomeSalone of ['RD Salon', 'Parrucchieria Estetica Bellezza Infinita']) {
+  const r = componi('ricevuta', { nomeCliente: 'Mariangela', nomeSalone, quando: new Date('2027-01-09T09:30:00.000Z'), servizi: ['Colore', 'Piega'], operatore: 'Rosanna', telefonoSalone: '0775 123456' });
+  check(`ricevuta (${nomeSalone}): un SMS solo`, 1, segmentiSms(r.sms).segmenti);
+  check(`ricevuta (${nomeSalone}): dice che non è confermata`, true, /NON/.test(r.sms));
+}
+
 check('testo corto sta in un pezzo',   { alfabeto: 'normale', caratteri: 5, segmenti: 1 }, segmentiSms('Ciao!'));
 check('160 caratteri: ancora uno',     1, segmentiSms('a'.repeat(160)).segmenti);
 check('161: diventano due',            2, segmentiSms('a'.repeat(161)).segmenti);

@@ -975,3 +975,21 @@ di sempre.
 - File: `agenda/BarraTelefono.tsx`, `lib/telefono.ts`; in `agenda/page.tsx`
   le parti per il telefono sono segnate `md:hidden` / `max-md:`.
 
+
+### Chiusure e richieste online (feedback del salone, dicembre 2026)
+Problema: in ferie, anche con tutto bloccato, arrivavano richieste online e
+qualche cliente si presentava pensando che la richiesta fosse già un
+appuntamento.
+- **Blocchi:** sono salvati come `stato: 'annullato'` (per il grigio) e il
+  calcolo degli orari occupati li saltava. Ora `occupaAgenda()` in
+  `lib/vetrina.ts` li conta sempre; i blocchi futuri già salvati si
+  riscrivono una volta all'apertura dell'agenda (`allineaBlocchi`).
+- **Chiusure del salone:** Impostazioni → Orari → «Chiusure e ferie»
+  (`components/ChiusureSalone.tsx`, regole in `lib/chiusure.ts`, dati in
+  `salons.chiusure`). Prenotazione online con giorni «Chiuso» e avviso;
+  `/api/prenota` rifiuta; fascia in agenda; Rosy le conosce.
+- **Server:** `/api/prenota` ricontrolla anche che l'orario sia ancora
+  libero per quell'operatrice.
+- **Testi:** pulsante «Invia richiesta», pagina finale «Non è ancora un
+  appuntamento», SMS di ricevuta con «NON è ancora confermata» (sempre un
+  SMS solo, provato in `prova:messaggi`).

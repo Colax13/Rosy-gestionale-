@@ -587,6 +587,9 @@ export default function PrenotazionePubblica({ salonIdFisso }: { salonIdFisso?: 
             <h2 className="font-playfair font-bold text-2xl mb-4">Ultimo passo</h2>
 
             <Riepilogo scelti={scelti} durata={durata} prezzo={prezzo} quando={quandoScritto} operatore={nomeOperatore} />
+            <p className="mt-3 text-xs text-zinc-500 leading-relaxed">
+              Stai inviando una <strong className="text-zinc-700">richiesta</strong>: l'appuntamento è fissato solo quando il salone te lo conferma.
+            </p>
 
             <form className="mt-5 space-y-3" onSubmit={e => { e.preventDefault(); conferma(); }}>
               <div className="grid grid-cols-2 gap-3">
@@ -689,15 +692,18 @@ export default function PrenotazionePubblica({ salonIdFisso }: { salonIdFisso?: 
         {/* ---------- Fatto ---------- */}
         {passo === 'fatto' && (
           <section className="text-center pt-6">
-            <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-4">
-              <Check size={32} strokeWidth={3} />
+            {/* Non è una spunta verde da "fatto": qualcuna pensava di avere già
+                l'appuntamento e si presentava senza conferma. */}
+            <div className="w-16 h-16 rounded-full bg-amber-100 text-amber-600 flex items-center justify-center mx-auto mb-4">
+              <Clock size={30} strokeWidth={2.5} />
             </div>
-            <h2 className="font-playfair font-bold text-2xl mb-2">Richiesta inviata</h2>
-            <p className="text-sm text-zinc-600 mb-6 max-w-sm mx-auto">
+            <h2 className="font-playfair font-bold text-2xl mb-1">Richiesta inviata</h2>
+            <p className="text-base font-semibold text-zinc-800 mb-4">Non è ancora un appuntamento</p>
+            <div className="mb-6 max-w-sm mx-auto p-4 rounded-2xl bg-amber-50 border border-amber-200 text-left text-sm text-amber-900 leading-relaxed">
               {smsAttivi
-                ? "Il salone controlla l'agenda e ti conferma con un SMS. Il giorno prima ti mandiamo un promemoria."
-                : `Il salone controlla l'agenda e ti ricontatta al ${telefono}.`}
-            </p>
+                ? <>Il salone controlla l'agenda e <strong>ti conferma con un SMS</strong>. Senza l'SMS di conferma l'appuntamento <strong>non è fissato</strong>: non presentarti in salone finché non lo ricevi.</>
+                : <>Il salone controlla l'agenda e <strong>ti ricontatta al {telefono}</strong> per confermare. Finché non ti conferma, l'appuntamento <strong>non è fissato</strong>.</>}
+            </div>
             <div className="text-left">
               <Riepilogo scelti={scelti} durata={durata} prezzo={prezzo} quando={quandoScritto} operatore={nomeOperatore} />
             </div>
@@ -729,7 +735,7 @@ export default function PrenotazionePubblica({ salonIdFisso }: { salonIdFisso?: 
               className="shrink-0 px-6 py-3 rounded-xl bg-fuchsia-600 hover:bg-fuchsia-500 disabled:bg-zinc-300 text-white font-semibold text-[15px] flex items-center gap-2 transition-colors"
             >
               {inCorso && <Loader2 size={16} className="animate-spin" />}
-              {passo === 'dati' ? 'Conferma' : passo === 'verifica' ? 'Prenota' : 'Continua'}
+              {passo === 'dati' || passo === 'verifica' ? 'Invia richiesta' : 'Continua'}
             </button>
           </div>
         </div>
