@@ -1007,6 +1007,30 @@ export const disponibilitaApi = {
       }
     }
     return scritti;
+  },
+  /**
+   * Riscrive gli orari occupati dei BLOCCHI futuri (pausa, ferie, chiusure).
+   * Prima un blocco finiva nella lista pubblica senza fasce, e dal sito
+   * quegli orari risultavano liberi. Si fa una volta sola.
+   */
+  allineaBlocchi: async (): Promise<number> => {
+    const uid = getUserId();
+    const oggi = new Date();
+    oggi.setHours(0, 0, 0, 0);
+    const snap = await getDocs(query(collection(db, 'appuntamenti'), where('userId', '==', uid), where('id_cliente', '==', 'block-client')));
+    let scritti = 0;
+    for (const d of snap.docs) {
+      const app: any = { id: d.id, ...d.data() };
+      const quando = aData(app.data_ora);
+      if (!quando || quando.getTime() < oggi.getTime()) continue;
+      try {
+        await setDoc(doc(db, 'disponibilita', app.id), disponibilitaPerAppuntamento(uid, app));
+        scritti++;
+      } catch (err) {
+        console.warn('Blocco non riallineato:', app.id, err);
+      }
+    }
+    return scritti;
   }
 };
 

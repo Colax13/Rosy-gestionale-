@@ -1,6 +1,6 @@
 import {
   servizioPerVetrina, operatorePerVetrina, costruisciVetrina,
-  fascePerDisponibilita, disponibilitaPerAppuntamento, occupata
+  fascePerDisponibilita, disponibilitaPerAppuntamento, occupata, occupaAgenda
 } from './vetrina';
 
 let ok = 0, ko = 0;
@@ -73,6 +73,19 @@ check('un appuntamento annullato non occupa niente',
   [], fascePerDisponibilita({ ...appColore, stato: 'annullato' }));
 
 check('senza data non occupa niente', [], fascePerDisponibilita({ id: 'x' }));
+
+// --- i BLOCCHI occupano, anche se salvati come "annullato" per il colore ---
+const blocco = {
+  id: 'b1', id_cliente: 'block-client', stato: 'annullato', id_dipendente: 'd1',
+  data_ora: '2026-12-24T09:00:00.000Z',
+  righe_appuntamento: [{ servizi_catalogo: { nome: 'Ferie', durata_minuti: 540 } }]
+};
+check('un blocco occupa l\'agenda', true, occupaAgenda(blocco));
+check('il blocco occupa tutte le sue ore', [{ id_dipendente: 'd1', inizio: '2026-12-24T09:00:00.000Z', fine: '2026-12-24T18:00:00.000Z' }], fascePerDisponibilita(blocco));
+check('il blocco rende occupato quell\'orario', true, occupata(fascePerDisponibilita(blocco), 'd1', Date.parse('2026-12-24T14:00:00Z'), Date.parse('2026-12-24T14:30:00Z')));
+check('un appuntamento annullato vero non occupa', false, occupaAgenda({ id_cliente: 'c1', stato: 'annullato' }));
+check('una richiesta rifiutata non occupa', false, occupaAgenda({ id_cliente: 'c1', stato: 'rifiutato' }));
+check('un appuntamento confermato occupa', true, occupaAgenda({ id_cliente: 'c1', stato: 'confermato' }));
 
 // --- il documento pubblico non contiene persone ---
 const pubblico = disponibilitaPerAppuntamento('salone', appColore);

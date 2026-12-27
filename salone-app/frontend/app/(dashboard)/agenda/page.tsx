@@ -13,6 +13,7 @@ import ChiusuraAppuntamento from '@/components/ChiusuraAppuntamento';
 import GiornataSpeciale from '@/components/GiornataSpeciale';
 import { nomeProvenienza } from '@/lib/provenienza';
 import OrdinaOperatori from '@/components/OrdinaOperatori';
+import { occupaAgenda } from '@/lib/vetrina';
 import BottoneMenu from '../../../../../src/components/BottoneMenu';
 import { puoAprirePercorso } from '@/lib/sessione';
 import {
@@ -300,6 +301,14 @@ export default function PaginaAgenda() {
           const tutti = await appuntamentiApi.getAgenda();
           await disponibilitaApi.allinea(tutti);
           localStorage.setItem(gia, new Date().toISOString());
+        }
+        // I blocchi già messi (ferie, chiusure) prima non occupavano gli
+        // orari della prenotazione online: si riscrivono una volta, così
+        // valgono subito senza doverli rifare.
+        const giaBlocchi = 'rosy-allineamento-blocchi-1';
+        if (!localStorage.getItem(giaBlocchi)) {
+          await disponibilitaApi.allineaBlocchi();
+          localStorage.setItem(giaBlocchi, new Date().toISOString());
         }
       } catch (err) {
         // Se non riesce adesso si riproverà alla prossima apertura: non è
@@ -788,7 +797,8 @@ export default function PaginaAgenda() {
     // affidati ad altre, e le pose, non la impegnano.
     const conflitto = appuntamenti.some(altro => {
       if (altro.id === app.id) return false;
-      if (altro.stato === 'annullato') return false;
+      // I blocchi (pausa, ferie) occupano anche se sono grigi.
+      if (!occupaAgenda(altro)) return false;
       return siAccavallano(
         { inizioMs: nuovaData.getTime(), righe, operatore: dipendente.id },
         { inizioMs: new Date(altro.data_ora).getTime(), righe: altro.righe_appuntamento || [], operatore: operatoreDi(altro) },
@@ -883,7 +893,7 @@ export default function PaginaAgenda() {
     const soloLui = nuoveRighe.map((r, i) => (i === indiceRiga ? r : { ...r, id_dipendente: '__altro__', id_dipendente_finitura: '__altro__' }));
     const suoi = intervalliOperatore(nuovaData.getTime(), soloLui, operatoreDi(app), chi);
     const conflitto = chi !== NON_ASSEGNATO && appuntamenti.some(altro =>
-      altro.id !== app.id && altro.stato !== 'annullato' &&
+      altro.id !== app.id && occupaAgenda(altro) &&
       intervalliOperatore(new Date(altro.data_ora).getTime(), altro.righe_appuntamento || [], operatoreDi(altro), chi)
         .some(x => suoi.some(y => x.inizio < y.fine && y.inizio < x.fine)));
     const inizioServizio = nuovaData.getHours() * 60 + nuovaData.getMinutes() + (inizioFissato(nuoveRighe[indiceRiga]) || 0);

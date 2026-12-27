@@ -112,9 +112,21 @@ export interface Disponibilita {
  * e ogni fase va sotto chi la fa davvero, anche quando il colore è di una e
  * la finitura di un'altra.
  */
+/**
+ * Un appuntamento occupa davvero l'agenda? Gli annullati no; i BLOCCHI sì
+ * (pausa, ferie, chiusura), anche se sono salvati con lo stato "annullato"
+ * solo per farli vedere grigi in agenda. Prima i blocchi non occupavano
+ * niente, e dal sito si potevano chiedere proprio quegli orari.
+ */
+export function occupaAgenda(app: any): boolean {
+  if (!app) return false;
+  if (app.id_cliente === 'block-client') return true;
+  return app.stato !== 'annullato' && app.stato !== 'rifiutato';
+}
+
 export function fascePerDisponibilita(app: any): Fascia[] {
   if (!app?.data_ora) return [];
-  if (app.stato === 'annullato') return [];
+  if (!occupaAgenda(app)) return [];
 
   const inizioMs = new Date(app.data_ora).getTime();
   if (!Number.isFinite(inizioMs)) return [];

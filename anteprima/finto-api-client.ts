@@ -375,6 +375,7 @@ export const disponibilitaApi = {
   scrivi: async () => {},
   elimina: async () => {},
   allinea: async () => 0,
+  allineaBlocchi: async () => 0,
 };
 
 const ascoltatoriBuoni = new Set<(b: any[]) => void>();

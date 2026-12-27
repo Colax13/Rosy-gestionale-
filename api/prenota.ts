@@ -26,7 +26,7 @@ import {
 } from './_otp';
 import { funzioneAccesa } from '../salone-app/frontend/lib/funzioni';
 import { numeroInternazionale, cellulareValido } from '../salone-app/frontend/lib/contatti';
-import { disponibilitaPerAppuntamento } from '../salone-app/frontend/lib/vetrina';
+import { disponibilitaPerAppuntamento, occupata, Fascia } from '../salone-app/frontend/lib/vetrina';
 import { giornoDelSalone } from '../salone-app/frontend/lib/messaggi';
 
 interface Richiesta { method?: string; body?: any }
@@ -129,6 +129,27 @@ async function prenota(salonId: string, dati: any, codice: string, senzaCodice: 
   const numero = cellulareValido(app.clienti.telefono).ok
     ? (cellulareValido(app.clienti.telefono) as { numero: string }).numero
     : numeroInternazionale(app.clienti.telefono);
+
+  // L'orario dev'essere ancora libero: blocchi (ferie, pause) e altri
+  // appuntamenti di quell'operatrice. La pagina lo controlla già, ma può
+  // essere aperta da ore: il controllo vero è questo.
+  if (app.id_dipendente) {
+    try {
+      const giorno = giornoDelSalone(new Date(app.data_ora));
+      const snap = await db.collection('disponibilita').where('userId', '==', salonId).where('giorno', '==', giorno).get();
+      const fasce: Fascia[] = snap.docs.flatMap(d => (d.data() as any)?.fasce || []);
+      const inizio = new Date(app.data_ora).getTime();
+      const durata = Math.max(15, app.righe_appuntamento.reduce((t, r) => t + (Number(r.servizi_catalogo.durata_minuti) || 0), 0));
+      if (occupata(fasce, app.id_dipendente, inizio, inizio + durata * 60000)) {
+        res.status(409).json({ errore: 'Questo orario non è più disponibile. Torna indietro e scegline un altro.' });
+        return;
+      }
+    } catch (err) {
+      // Se il controllo non riesce (indice, rete) non si blocca la cliente:
+      // la richiesta arriva comunque al salone, che la deve confermare.
+      console.warn('Controllo orario saltato:', err);
+    }
+  }
 
   const { serve } = await serveVerifica(db, salonId);
   let verificato = false;
