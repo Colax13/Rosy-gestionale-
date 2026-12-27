@@ -4,7 +4,7 @@
 // We just need to add the state for selected user.
 import { useState, useEffect, useRef } from 'react';
 import { appuntamentiApi, dipendentiApi, salonApi, disponibilitaApi, vetrinaApi, clientiApi, messaggiApi, azzeraPromemoria } from '@/lib/api-client';
-import { Calendar as CalendarIcon, Clock, User, Users, Scissors, Plus, ChevronLeft, ChevronRight, LayoutGrid, List, Filter, Trash2, ChevronDown, MoreVertical, Edit2, Shield, X, FileText, Download, CheckCircle2, Ticket, ArrowLeftRight, AlertTriangle } from 'lucide-react';
+import { Calendar as CalendarIcon, Clock, User, Users, Scissors, Plus, ChevronLeft, ChevronRight, LayoutGrid, List, Filter, Trash2, ChevronDown, MoreVertical, Edit2, Shield, X, FileText, Download, CheckCircle2, Ticket, ArrowLeftRight, AlertTriangle, CalendarOff } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import AggiungiCalendarioSidebar from './AggiungiCalendarioSidebar';
 import BottoneRicontatta from '@/components/BottoneRicontatta';
@@ -14,6 +14,7 @@ import GiornataSpeciale from '@/components/GiornataSpeciale';
 import { nomeProvenienza } from '@/lib/provenienza';
 import OrdinaOperatori from '@/components/OrdinaOperatori';
 import { occupaAgenda } from '@/lib/vetrina';
+import { chiusuraDel, periodo } from '@/lib/chiusure';
 import BottoneMenu from '../../../../../src/components/BottoneMenu';
 import { puoAprirePercorso } from '@/lib/sessione';
 import {
@@ -250,6 +251,8 @@ export default function PaginaAgenda() {
   // Nome, indirizzo e telefono del salone: finiscono dentro il messaggio che
   // legge la cliente, quindi servono anche qui e non solo in Impostazioni.
   const [dettagliSalone, setDettagliSalone] = useState<any>({});
+  // Ferie e festività del salone (Impostazioni → Orari → Chiusure e ferie).
+  const [chiusureSalone, setChiusureSalone] = useState<any[]>([]);
   const [selectedDipendenteId, setSelectedDipendenteId] = useState<string>('tutti');
   // Sul telefono l'agenda ha un'altra testa (BarraTelefono) e nella giornata
   // si può guardare una sola operatrice alla volta. Da computer vale false e
@@ -275,6 +278,7 @@ export default function PaginaAgenda() {
         // Il nome sta sotto `salonDetails`: è lì che lo scrive Impostazioni.
         const dettagli = dati?.salonDetails || {};
         setDettagliSalone(dettagli);
+        setChiusureSalone(Array.isArray(dati?.chiusure) ? dati.chiusure : []);
         setNomeSalone(dettagli.nomeSalone || dati?.nome || dati?.settings?.nome || '');
       })
       .catch(() => {});
@@ -1293,8 +1297,19 @@ export default function PaginaAgenda() {
         </div>
     ) : null;
 
+    // Salone chiuso quel giorno: lo si dice in cima, su computer e telefono.
+    const chiusuraOggi = chiusuraDel(chiusureSalone, selectedDate);
+
     return (
       <>
+      {chiusuraOggi && (
+        <div className="mb-3 p-3 bg-zinc-900 text-white rounded-xl text-sm flex flex-wrap items-center gap-x-3 gap-y-1">
+          <CalendarOff size={16} className="shrink-0" />
+          <span className="font-semibold">Salone chiuso · {chiusuraOggi.motivo || 'Chiusura'} {periodo(chiusuraOggi)}</span>
+          <span className="text-zinc-300">La prenotazione online in questi giorni è chiusa.</span>
+          <Link to="/settings?scheda=orari" className="ml-auto underline underline-offset-2 text-white/90 hover:text-white">Gestisci chiusure</Link>
+        </div>
+      )}
       {/* Da computer gli avvisi stanno sopra il calendario, come sempre. */}
       {bloccoSms && <div className="mb-3 max-md:hidden">{bloccoSms}</div>}
       {bloccoSenza && <div className="mb-3 max-md:hidden">{bloccoSenza}</div>}

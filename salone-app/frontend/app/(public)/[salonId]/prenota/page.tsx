@@ -24,6 +24,7 @@ import { doc, getDoc } from 'firebase/firestore';
 import { catalogoApi, dipendentiApi, disponibilitaApi, prenotazioneApi } from '@/lib/api-client';
 import { faServizio } from '@/lib/operatori';
 import { linkWhatsApp, whatsappDelSalone, cellulareValido } from '@/lib/contatti';
+import { Chiusura, chiusuraDel, chiusureFuture, avvisoChiusura } from '@/lib/chiusure';
 import { Fascia } from '@/lib/vetrina';
 import { orariLiberi, operatoreLibero, chiaveGiorno, istante } from '@/lib/prenotazione';
 
@@ -89,6 +90,8 @@ export default function PrenotazionePubblica({ salonIdFisso }: { salonIdFisso?: 
   const [caricamento, setCaricamento] = useState(true);
   // Il benvenuto aspetta solo la scheda del salone, non listino e orari.
   const [caricamentoSalone, setCaricamentoSalone] = useState(true);
+  // Ferie e festività del salone: in quei giorni non si propongono orari.
+  const [chiusure, setChiusure] = useState<Chiusura[]>([]);
 
   const [passo, setPasso] = useState<Passo>('benvenuto');
   const [serviziScelti, setServiziScelti] = useState<string[]>([]);
@@ -129,6 +132,7 @@ export default function PrenotazionePubblica({ salonIdFisso }: { salonIdFisso?: 
       disponibilitaApi.getPublic(salonId, oggi).then(el => setFasceOccupate(el.flatMap(d => d.fasce || []))).catch(() => {}),
       getDoc(doc(db, 'salons', salonId)).then(snap => {
         const d = (snap.data() as any)?.salonDetails || {};
+        setChiusure(chiusureFuture((snap.data() as any)?.chiusure));
         setSalone({
           nome: d.nomeSalone || '', indirizzo: d.indirizzo || '', telefono: d.telefono || '',
           logo: d.logoUrl || '', descrizione: d.descrizioneGenerale || '', whatsapp: d.whatsapp || ''
@@ -211,9 +215,16 @@ export default function PrenotazionePubblica({ salonIdFisso }: { salonIdFisso?: 
   const chiaveOperatori = operatoriPerOrari.map(o => o.id).join(',');
   const liberiPerGiorno = useMemo(() => {
     const mappa: Record<string, string[]> = {};
-    for (const g of giorni) mappa[chiaveGiorno(g)] = orariLiberi(g, operatoriPerOrari, durata, fasceOccupate);
+    for (const g of giorni) {
+      // Salone chiuso (ferie, festività): niente orari, qualunque sia il turno.
+      mappa[chiaveGiorno(g)] = chiusuraDel(chiusure, g) ? [] : orariLiberi(g, operatoriPerOrari, durata, fasceOccupate);
+    }
     return mappa;
-  }, [giorni, chiaveOperatori, durata, fasceOccupate]);
+  }, [giorni, chiaveOperatori, durata, fasceOccupate, chiusure]);
+
+  // La prossima chiusura nei giorni che la pagina propone: si dice in chiaro.
+  const chiusuraVicina = chiusure.find(c => giorni.some(g => chiusuraDel([c], g))) || null;
+  const chiusuraDelGiornoScelto = giornoScelto ? chiusuraDel(chiusure, giornoScelto) : null;
 
   // Si apre sul primo giorno che ha posto, non su un "oggi" già pieno.
   useEffect(() => {
@@ -423,7 +434,7 @@ export default function PrenotazionePubblica({ salonIdFisso }: { salonIdFisso?: 
         {/* ---------- 1. Servizi ---------- */}
         {/* ---------- 0. Benvenuto ---------- */}
         {!caricamentoSalone && passo === 'benvenuto' && (
-          <Benvenuto salone={salone} linkPrivacy={linkPrivacy} onPrenota={() => vaiA('servizi')} />
+          <Benvenuto salone={salone} linkPrivacy={linkPrivacy} chiusura={chiusuraVicina} onPrenota={() => vaiA('servizi')} />
         )}
 
         {!caricamento && passo === 'servizi' && (
@@ -509,12 +520,19 @@ export default function PrenotazionePubblica({ salonIdFisso }: { salonIdFisso?: 
             <h2 className="font-playfair font-bold text-2xl mb-1">Quando ti va bene?</h2>
             <p className="text-sm text-zinc-500 mb-4">{durataScritta(durata)} · {nomeOperatore}</p>
 
+            {chiusuraVicina && (
+              <div className="mb-4 p-3 rounded-2xl bg-amber-50 border border-amber-200 text-sm text-amber-900">
+                {avvisoChiusura(chiusuraVicina)}
+              </div>
+            )}
+
             {/* I giorni scorrono di lato: si vede subito quali hanno posto. */}
             <div className="-mx-4 px-4 overflow-x-auto pb-2">
               <div className="flex gap-2 w-max">
                 {giorni.map((g, i) => {
                   const chiave = chiaveGiorno(g);
                   const pieno = !(liberiPerGiorno[chiave]?.length);
+                  const chiuso = !!chiusuraDel(chiusure, g);
                   const scelto = chiave === giornoScelto;
                   return (
                     <button
@@ -528,7 +546,7 @@ export default function PrenotazionePubblica({ salonIdFisso }: { salonIdFisso?: 
                     >
                       <span className="block text-[11px] uppercase font-semibold">{i === 0 ? 'Oggi' : i === 1 ? 'Domani' : g.toLocaleDateString('it-IT', { weekday: 'short' })}</span>
                       <span className="block text-lg font-bold leading-tight">{g.getDate()}</span>
-                      <span className="block text-[11px]">{g.toLocaleDateString('it-IT', { month: 'short' })}</span>
+                      <span className="block text-[11px]">{chiuso ? 'Chiuso' : g.toLocaleDateString('it-IT', { month: 'short' })}</span>
                     </button>
                   );
                 })}
@@ -538,7 +556,11 @@ export default function PrenotazionePubblica({ salonIdFisso }: { salonIdFisso?: 
             <h3 className="mt-5 mb-2 text-sm font-semibold text-zinc-700 capitalize">
               {giornoData?.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })}
             </h3>
-            {orari.length === 0 ? (
+            {orari.length === 0 && chiusuraDelGiornoScelto ? (
+              <div className="p-6 bg-white border border-dashed border-zinc-300 rounded-2xl text-center text-sm text-zinc-500">
+                {avvisoChiusura(chiusuraDelGiornoScelto)} Scegli un altro giorno.
+              </div>
+            ) : orari.length === 0 ? (
               <div className="p-6 bg-white border border-dashed border-zinc-300 rounded-2xl text-center text-sm text-zinc-500">
                 In questo giorno non c'è posto. Prova un altro giorno{operatoreScelto !== QUALSIASI ? ', o scegli "Prima disponibile"' : ''}.
               </div>
@@ -732,7 +754,7 @@ function IconaWhatsApp() {
  * Tutto viene dalle Impostazioni del salone (nome, logo, via, telefono,
  * descrizione), così vale per ogni salone senza scrivere niente a mano.
  */
-function Benvenuto({ salone, linkPrivacy, onPrenota }: { salone: Salone; linkPrivacy: string; onPrenota: () => void }) {
+function Benvenuto({ salone, linkPrivacy, chiusura, onPrenota }: { salone: Salone; linkPrivacy: string; chiusura: Chiusura | null; onPrenota: () => void }) {
   const whatsapp = whatsappDelSalone(salone.whatsapp, salone.telefono);
   const linkWa = whatsapp ? linkWhatsApp(whatsapp, `Ciao ${salone.nome || ''}! `.replace(' !', '!')) : '';
   const mappa = salone.indirizzo
@@ -753,6 +775,11 @@ function Benvenuto({ salone, linkPrivacy, onPrenota }: { salone: Salone; linkPri
       <p className="mt-1.5 text-[15px] text-zinc-600 max-w-sm leading-relaxed">
         Grazie per averci scelto. Prenota il tuo servizio online in pochi passaggi.
       </p>
+      {chiusura && (
+        <p className="mt-4 w-full max-w-sm p-3 rounded-2xl bg-amber-50 border border-amber-200 text-sm text-amber-900">
+          {avvisoChiusura(chiusura)}
+        </p>
+      )}
 
       <button
         onClick={onPrenota}

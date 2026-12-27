@@ -27,6 +27,7 @@ import {
 import { funzioneAccesa } from '../salone-app/frontend/lib/funzioni';
 import { numeroInternazionale, cellulareValido } from '../salone-app/frontend/lib/contatti';
 import { disponibilitaPerAppuntamento, occupata, Fascia } from '../salone-app/frontend/lib/vetrina';
+import { chiusuraDel, avvisoChiusura } from '../salone-app/frontend/lib/chiusure';
 import { giornoDelSalone } from '../salone-app/frontend/lib/messaggi';
 
 interface Richiesta { method?: string; body?: any }
@@ -129,6 +130,19 @@ async function prenota(salonId: string, dati: any, codice: string, senzaCodice: 
   const numero = cellulareValido(app.clienti.telefono).ok
     ? (cellulareValido(app.clienti.telefono) as { numero: string }).numero
     : numeroInternazionale(app.clienti.telefono);
+
+  // Salone chiuso quel giorno (ferie, festività): la richiesta non passa,
+  // anche se la pagina era aperta da prima che si segnasse la chiusura.
+  try {
+    const chiusure = ((await db.collection('salons').doc(salonId).get()).data() as any)?.chiusure;
+    const chiusura = chiusuraDel(chiusure, giornoDelSalone(new Date(app.data_ora)));
+    if (chiusura) {
+      res.status(409).json({ errore: `${avvisoChiusura(chiusura)} Scegli un altro giorno.` });
+      return;
+    }
+  } catch (err) {
+    console.warn('Controllo chiusure saltato:', err);
+  }
 
   // L'orario dev'essere ancora libero: blocchi (ferie, pause) e altri
   // appuntamenti di quell'operatrice. La pagina lo controlla già, ma può

@@ -378,7 +378,15 @@ export default async function handler(req: Richiesta, res: Risposta) {
     }
 
     const nomeSalone = await nomeDelSalone(salonId);
-    const dati = datiDelSalone(salonId, nomeSalone);
+    const dati: Dati = {
+      ...datiDelSalone(salonId, nomeSalone),
+      // Le chiusure stanno sulla scheda del salone, già letta e tenuta a mente.
+      chiusure: async () => {
+        const [scheda] = await ricordato(`${salonId}:salone`, async () =>
+          [((await database().collection('salons').doc(salonId).get()).data() as any) || {}]);
+        return scheda?.chiusure || [];
+      }
+    };
 
     // Appena si apre la chat: il server si sveglia e legge in anticipo quello
     // che serve, così la prima domanda non aspetta il database.

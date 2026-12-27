@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Store, Clock, Image as ImageIcon, Save, CheckCircle, Settings as SettingsIcon, Loader2, Link as LinkIcon, Copy, ShieldCheck, ExternalLink, AlertTriangle, Download, Smartphone } from 'lucide-react';
+import ChiusureSalone from '@/components/ChiusureSalone';
 import { datiMancanti } from '@/lib/privacy';
 import { linkPrenotazione } from '@/lib/domini';
 import { salonApi, impostazioniPrivateApi, backupApi, rosyApi } from '@/lib/api-client';
@@ -10,7 +11,13 @@ import StatoSistema from '@/components/StatoSistema';
 import Paracadute from '@/components/Paracadute';
 
 export default function Settings() {
-  const [activeTab, setActiveTab] = useState<'generale' | 'orari' | 'foto'>('generale');
+  // ?scheda=orari apre direttamente gli orari (ci porta l'avviso di chiusura in agenda).
+  const [activeTab, setActiveTab] = useState<'generale' | 'orari' | 'foto'>(() => {
+    try {
+      const s = new URLSearchParams(window.location.search).get('scheda');
+      return s === 'orari' || s === 'foto' ? s : 'generale';
+    } catch { return 'generale'; }
+  });
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -86,7 +93,7 @@ export default function Settings() {
         setTelefonoAvvisiOriginale(telefonoAvvisi);
       }
       setIsEditing(false);
-      setOriginalData({ salonDetails: dettagli, salonHours: orari });
+      setOriginalData((prev: any) => ({ ...(prev || {}), salonDetails: dettagli, salonHours: orari }));
       setShowToast(true);
       setTimeout(() => setShowToast(false), 3000);
     } catch (e) {
@@ -337,7 +344,7 @@ export default function Settings() {
         {activeTab === 'orari' && (
           <div className="space-y-6">
              <h3 className="text-xl font-bold text-zinc-900 mb-1">Orari di apertura</h3>
-             <p className="text-sm text-zinc-500 mb-6">Specifica gli orari standard. Potrai aggiungere eccezioni e festività prossimamente.</p>
+             <p className="text-sm text-zinc-500 mb-6">Gli orari standard della settimana. Ferie e festività si segnano qui sotto, in «Chiusure e ferie».</p>
              
              <div className="space-y-3">
                {Object.entries(orari).map(([giorno, orario]) => (
@@ -356,6 +363,9 @@ export default function Settings() {
                  </div>
                ))}
              </div>
+
+             <div className="h-px bg-zinc-100" />
+             <ChiusureSalone iniziali={originalData?.chiusure} onCambiate={c => setOriginalData((prev: any) => ({ ...(prev || {}), chiusure: c }))} />
           </div>
         )}
 

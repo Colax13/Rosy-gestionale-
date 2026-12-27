@@ -12,6 +12,7 @@
 // Tutto quello che serve dall'esterno (dati, chiamata a Gemini) entra come
 // funzione: così si prova senza Google e senza Firestore.
 
+import { chiusuraDel, chiusureFuture, avvisoChiusura } from '../salone-app/frontend/lib/chiusure';
 import { orariLiberi, istante, chiaveGiorno } from '../salone-app/frontend/lib/prenotazione';
 import { fascePerDisponibilita } from '../salone-app/frontend/lib/vetrina';
 import { tempiServizio, durataTotale } from '../salone-app/frontend/lib/servizi';
@@ -36,6 +37,8 @@ export interface Dati {
   appuntamentiCliente(idCliente: string): Promise<any[]>;
   /** Il magazzino dei prodotti. Facoltativo: chi non lo dà, non ha la domanda. */
   prodotti?(): Promise<any[]>;
+  /** Ferie e festività del salone ({ dal, al, motivo }). Facoltativo. */
+  chiusure?(): Promise<any[]>;
 }
 
 /** Una proposta di appuntamento: il gestionale la salva solo dopo "Conferma". */
@@ -324,6 +327,8 @@ export async function eseguiStrumento(
     case 'orari_liberi': {
       const d = giorno(a.data);
       if (!d) return { errore: 'Data non valida: usa AAAA-MM-GG.' };
+      const chiusoOrari = chiusuraDel(await dati.chiusure?.().catch(() => []), d);
+      if (chiusoOrari) return { data: chiaveGiorno(d), salone_chiuso: true, nota: avvisoChiusura(chiusoOrari) };
       const [listino, ops] = await Promise.all([dati.servizi(), dati.operatrici()]);
       const nomi: string[] = Array.isArray(a.servizi) ? a.servizi : [];
       const servizi = nomi.map(n => trovaServizio(n, listino));
@@ -422,6 +427,8 @@ export async function eseguiStrumento(
     case 'proponi_appuntamento': {
       const d = giorno(a.data);
       if (!d || !/^\d{1,2}:\d{2}$/.test(a.ora || '')) return { errore: 'Servono data AAAA-MM-GG e ora HH:MM.' };
+      const chiusoProposta = chiusuraDel(await dati.chiusure?.().catch(() => []), d);
+      if (chiusoProposta) return { errore: `Quel giorno il salone è chiuso. ${avvisoChiusura(chiusoProposta)}` };
       const [listino, ops, clienti] = await Promise.all([dati.servizi(), dati.operatrici(), dati.clienti()]);
       const nomi: string[] = Array.isArray(a.servizi) ? a.servizi : [];
       const servizi = nomi.map(n => trovaServizio(n, listino));
@@ -548,7 +555,9 @@ export async function contestoGiornata(dati: Dati, adesso: Date): Promise<string
       + ` — ${x.dipendenti ? nomeOperatore(x.dipendenti) : 'senza operatrice'}`
       + (x.stato === 'in_attesa' ? ' (richiesta online da confermare)' : ''));
 
+  const prossimeChiusure = chiusureFuture(await dati.chiusure?.().catch(() => []), oggi).slice(0, 5);
   return [
+    ...(prossimeChiusure.length ? [`CHIUSURE DEL SALONE (in quei giorni non si fissano appuntamenti):\n${prossimeChiusure.map(c => `- ${c.motivo || 'Chiuso'} ${c.dal === c.al ? `il ${c.dal}` : `dal ${c.dal} al ${c.al}`}`).join('\n')}`] : []),
     `OPERATRICI:\n${righeOp.join('\n') || '- nessuna'}`,
     `LISTINO:\n${righeListino.join('\n') || '- vuoto'}`,
     `AGENDA DI OGGI E DOMANI:\n${righeAgenda.join('\n') || '- nessun appuntamento'}`
